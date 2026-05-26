@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>3D Rhythm Game - Built-in Music</title>
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #0b071a; overflow: hidden;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            user-select: none; -webkit-user-select: none;
+        }
+        #game-container { position: relative; width: 100%; height: 100%; display: none; }
+        #music-select-screen {
+            position: absolute; width: 100%; height: 100%;
+            background: radial-gradient(circle at center, #1a103c 0%, #05030a 100%);
+            display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100;
+        }
+        .select-title {
+            color: #00ffcc; font-size: 32px; font-weight: bold; letter-spacing: 4px;
+            margin-bottom: 30px; text-shadow: 0 0 15px rgba(0, 255, 204, 0.6);
+        }
+        .song-list { display: flex; flex-direction: column; gap: 15px; width: 80%; max-width: 400px; }
+        .song-card {
+            background: rgba(255, 255, 255, 0.05); border: 2px solid #5533aa; border-radius: 8px;
+            padding: 20px; color: white; cursor: pointer; text-align: center; font-size: 18px;
+            font-weight: bold; transition: all 0.2s ease;
+        }
+        .song-card:hover {
+            background: rgba(168, 85, 247, 0.2); border-color: #00ffcc;
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.4); transform: scale(1.03);
+        }
+        #pause-overlay {
+            position: absolute; width: 100%; height: 100%; background: rgba(5, 3, 10, 0.85);
+            display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 50;
+        }
+        .pause-title {
+            color: #ff0055; font-size: 36px; font-weight: bold; letter-spacing: 6px;
+            margin-bottom: 30px; text-shadow: 0 0 15px rgba(255, 0, 85, 0.6);
+        }
+        .pause-btn {
+            background: #221a3a; border: 2px solid #a855f7; border-radius: 6px;
+            padding: 15px 40px; color: white; font-size: 18px; font-weight: bold;
+            cursor: pointer; width: 200px; text-align: center; margin: 10px 0; transition: all 0.2s;
+        }
+        .pause-btn:hover { background: #a855f7; box-shadow: 0 0 15px #a855f7; transform: scale(1.05); }
+        #countdown-display {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 100px; font-weight: bold; color: #00ffcc; text-shadow: 0 0 30px rgba(0, 255, 204, 0.8);
+            z-index: 40; pointer-events: none; display: none; font-style: italic; letter-spacing: 4px;
+        }
+        .ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; box-sizing: border-box; padding: 20px; }
+        .score-box { position: absolute; top: 15px; left: 20px; color: #fff; }
+        .score-label { font-size: 12px; letter-spacing: 2px; color: #a0a0c0; }
+        .score-value { font-size: 28px; font-weight: bold; font-family: monospace; }
+        .resolution-box {
+            position: absolute; top: 80px; left: 20px; color: #00ffcc; font-family: monospace; font-size: 14px;
+            background: rgba(0,0,0,0.5); padding: 5px 10px; border-radius: 4px;
+        }
+        #judge-display {
+            position: absolute; top: 60%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 36px; font-weight: bold; color: #fff; text-align: center;
+            text-shadow: 0 0 10px rgba(255,255,255,0.8); font-style: italic; pointer-events: none;
+            opacity: 0; transition: opacity 0.05s ease-out;
+        }
+        .life-box { position: absolute; top: 15px; right: 20px; text-align: right; color: #fff; }
+        .life-label { font-size: 12px; color: #a0a0c0; }
+        .life-bar { width: 150px; height: 8px; background: #222; border: 1px solid #00ffcc; border-radius: 4px; margin-top: 4px; overflow: hidden; }
+        .life-fill { width: 100%; height: 100%; background: linear-gradient(90deg, #00ffcc, #00ff88); }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+<div id="music-select-screen">
+    <div class="select-title">MUSIC SELECT</div>
+    
+    <div class="song-list">
+        <div class="song-card" id="song-btn-0" onclick="selectSong(0)">1. テトリス</div>
+        <div class="song-card" id="song-btn-1" onclick="selectSong(1)">2. オリジナル楽曲 (譜面B)</div>
+    </div>
+</div>
+
+<div id="pause-overlay">
+    <div class="pause-title">PAUSE</div>
+    <div class="pause-btn" onclick="resumeGame()">再開</div>
+    <div class="pause-btn" onclick="backToMenu()">曲リスト</div>
+</div>
+
+<div id="countdown-display">READY....</div>
+
+<div id="game-container">
+    <div class="ui-layer">
+        <div class="score-box">
+            <div class="score-label" id="song-title-display">TRACK</div>
+            <div class="score-value" id="score-val">00000000</div>
+        </div>
+        <div class="resolution-box" id="res-display">Size: --- x ---</div>
+        <div id="judge-display">CRITICAL</div>
+        <div class="life-box">
+            <div class="life-label">LIFE 1000</div>
+            <div class="life-bar"><div class="life-fill"></div></div>
+        </div>
+    </div>
+</div>
+
+<script src="music-data.js"></script>
+
+<script>
+    // ==========================================
+    // ⚙️ 【ここに譜面と音楽データを書き込みます】
+    // ==========================================
+    const SONG_LIST = [
+        {
+            title: "テトリス",
+            speed: 0.65, 
+            // 🎵 【重要】music-data.js に定義した変数名を指定します（ダブルクォーテーションは不要です）
+            audioData: TETRIS_AUDIO_DATA,
+            notes: [
+                // 👇【パターンAのノーツ配置】
+                { type: 'normal', lane: 2, width: 3, delay: 2000 },  
+                { type: 'Ex',     lane: 11, width: 3, delay: 3500 }, 
+                { type: 'Flick',  lane: 6, width: 4, delay: 5000 },  
+                { type: 'Long',   lane: 4, width: 4, delay: 6500, length: 8.0, bodyWidth: 2 }, 
+                { type: 'normal', lane: 1, width: 3, delay: 9000 },
+                { type: 'normal', lane: 12, width: 3, delay: 10000 }
+            ]
+        },
+        {
+            title: "MY SECOND ORIGINAL SONG (B)",
+            speed: 0.45,
+            audioData: "data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjEwMC4xMDAAAAAA//uQZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWGluZgAAAA8AAAACAAACcAAfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgAAAAAAD/+5BkAAgAAILkWwAAsEEQXZtgAByYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==",
+            notes: [
+                // 👇【パターンBのノーツ配置】
+                { type: 'normal', lane: 0, width: 4, delay: 1500 },
+                { type: 'normal', lane: 12, width: 4, delay: 3000 },
+                { type: 'Flick',  lane: 4, width: 8, delay: 5000 }, 
+                { type: 'normal', lane: 2, width: 3, delay: 7000 },
+                { type: 'Long',   lane: 6, width: 4, delay: 8500, length: 5.0, bodyWidth: 4 }
+            ]
+        }
+    ];
+
+    // ==========================================
+    // ⚙️ ここから下はゲームを動かすコアプログラム
+    // ==========================================
+    let audioBufferCache = {}; 
+    let audioSource = null; 
+    let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    let songPlaybackStartTime = 0; 
+    let pausedAt = 0;       
+
+    const container = document.getElementById('game-container');
+    const resDisplay = document.getElementById('res-display');
+    const judgeDisplay = document.getElementById('judge-display');
+    const scoreVal = document.getElementById('score-val');
+    const songTitleDisplay = document.getElementById('song-title-display');
+    const pauseOverlay = document.getElementById('pause-overlay');
+    const countdownDisplay = document.getElementById('countdown-display');
+    
+    // ベース64音楽データを事前にデコードしてキャッシュする関数
+    function preDecodeSongs() {
+        SONG_LIST.forEach((song, index) => {
+            // 💡 音楽データが存在し、かつカンマが含まれているか安全にチェックする処理に強化しました
+            if (!song.audioData || !song.audioData.includes(',')) {
+                console.warn(`Song index ${index} (${song.title}) has invalid or missing audioData.`);
+                return;
+            }
+            const base64Data = song.audioData.split(',')[1];
+            const binaryString = window.atob(base64Data);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            audioCtx.decodeAudioData(bytes.buffer, function(buffer) {
+                audioBufferCache[index] = buffer;
+            }, function(err) {
+                console.error("Audio Decode Error: ", err);
+            });
+        });
+    }
+    preDecodeSongs();
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f0b21);
+    scene.fog = new THREE.FogExp2(0x0f0b21, 0.04);
+
+    const LANE_COUNT = 16;
+    const TOTAL_WIDTH = 9; 
+    const LANE_WIDTH = TOTAL_WIDTH / LANE_COUNT;
+    const LANE_LENGTH = 25; 
+
+    let NOTE_SPEED = 0.55; 
+    const JUDGE_LINE_Z = -0.2; 
+    let TIME_TO_TARGET = (LANE_LENGTH + JUDGE_LINE_Z) / (NOTE_SPEED * 60); 
+
+    let score = 0;
+    let activeNotes = [];  
+    const activeTouches = {};
+    let gameStartTime = 0;
+    let currentSongNotes = [];
+    
+    let isPlaying = false;
+    let isPaused = false;
+    let isCountingDown = false;
+    let pauseStartTime = 0;
+    let totalPausedTime = 0;
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    container.appendChild(renderer.domElement);
+
+    function adjustCameraAndLayout() {
+        const width = window.innerWidth; const height = window.innerHeight; const aspect = width / height;
+        renderer.setSize(width, height); camera.aspect = aspect;
+        if (aspect >= 1.6) { camera.position.set(0, 3.3, 3.5); camera.fov = 60; }
+        else if (aspect >= 1.2) { camera.position.set(0, 3.8, 5.8); camera.fov = 65; }
+        else { camera.position.set(0, 5.5, 7.5); camera.fov = 75; }
+        camera.lookAt(0, 0.2, -3.5); camera.updateProjectionMatrix();
+        resDisplay.textContent = `Size: ${width}px × ${height}px`;
+    }
+
+    const floorGeo = new THREE.PlaneGeometry(TOTAL_WIDTH, LANE_LENGTH);
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x05030a, roughness: 0.4, metalness: 0.2 });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2; floor.position.z = -LANE_LENGTH / 2; scene.add(floor);
+
+    for (let i = 0; i <= LANE_COUNT; i++) {
+        const points = []; const xPos = -TOTAL_WIDTH / 2 + (i * LANE_WIDTH);
+        points.push(new THREE.Vector3(xPos, 0.005, 0)); points.push(new THREE.Vector3(xPos, 0.005, -LANE_LENGTH));
+        const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
+        const lineMat = new THREE.LineBasicMaterial({ color: i % 4 === 0 ? 0x6655aa : 0x221a3a, transparent: true, opacity: 0.8 });
+        const line = new THREE.Line(lineGeo, lineMat); scene.add(line);
+    }
+
+    const judgeGeo = new THREE.PlaneGeometry(TOTAL_WIDTH * 1.02, 0.25);
+    const judgeMat = new THREE.MeshBasicMaterial({ color: 0xa855f7, side: THREE.DoubleSide });
+    const judgeLine = new THREE.Mesh(judgeGeo, judgeMat);
+    judgeLine.rotation.x = -Math.PI / 2; judgeLine.position.set(0, 0.01, -0.2); scene.add(judgeLine);
+
+    const monitorSize = 9.2;
+    const monitorGeo = new THREE.PlaneGeometry(monitorSize, monitorSize);
+    const bgMonitor = new THREE.Mesh(monitorGeo, new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }));
+    bgMonitor.position.set(0, monitorSize / 2 - 0.2, -LANE_LENGTH + 1); scene.add(bgMonitor);
+
+    const edges = new THREE.EdgesGeometry(monitorGeo);
+    const wireframe = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xffffff, linewidth: 2 }));
+    wireframe.position.copy(bgMonitor.position); scene.add(wireframe);
+
+    const ambientLight = new THREE.AmbientLight(0x332255, 1.5); scene.add(ambientLight);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8); dirLight.position.set(0, 10, 0); scene.add(dirLight);
+
+    function createNoteGeometry(width, length, height, radius) {
+        const shape = new THREE.Shape(); const x = -width / 2; const y = -length / 2;
+        shape.absarc(x + radius, y + radius, radius, Math.PI, Math.PI * 1.5);
+        shape.absarc(-x - radius, y + radius, radius, Math.PI * 1.5, 0);
+        shape.absarc(-x - radius, -y - radius, radius, 0, Math.PI * 0.5);
+        shape.absarc(x + radius, -y - radius, radius, Math.PI * 0.5, Math.PI);
+        return new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+    }
+
+    function createNote(type, laneStart, laneWidthSize, longLength = 5.0, bodyWidthSize = null, fixedTargetTime = null) {
+        const noteWidth = LANE_WIDTH * laneWidthSize * 0.95; 
+        const noteHeight = 0.08; 
+        const noteLength = 0.25; 
+        const radius = 0.04;     
+        
+        let noteMat;
+        if (type === 'Ex') {
+            noteMat = new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0xffaa00, emissiveIntensity: 0.9, roughness: 0.1, metalness: 0.5 });
+        } else if (type === 'Flick') {
+            noteMat = new THREE.MeshStandardMaterial({ color: 0x00ff88, emissive: 0x00bb66, emissiveIntensity: 0.7, roughness: 0.2 });
+        } else if (type === 'Long') {
+            noteMat = new THREE.MeshStandardMaterial({ color: 0xffa500, emissive: 0xff6600, emissiveIntensity: 0.6, roughness: 0.2, transparent: true, opacity: 1.0 });
+        } else {
+            noteMat = new THREE.MeshStandardMaterial({ color: 0xdc143c, emissive: 0xdc143c, emissiveIntensity: 0.4, roughness: 0.2 });
+        }
+
+        const targetTime = fixedTargetTime ? fixedTargetTime : performance.now() + (TIME_TO_TARGET * 1000);
+
+        if (type === 'Long') {
+            if (bodyWidthSize === null) bodyWidthSize = laneWidthSize;
+            const bodyWidth = LANE_WIDTH * bodyWidthSize * 0.95;
+            const group = new THREE.Group();
+
+            const startGeo = createNoteGeometry(noteWidth, noteLength, noteHeight, radius);
+            const startMesh = new THREE.Mesh(startGeo, noteMat.clone());
+            startMesh.rotation.x = -Math.PI / 2; startMesh.position.set(0, 0, 0); group.add(startMesh);
+
+            const endGeo = createNoteGeometry(noteWidth, noteLength, noteHeight, radius);
+            const endMesh = new THREE.Mesh(endGeo, noteMat.clone());
+            endMesh.rotation.x = -Math.PI / 2; endMesh.position.set(0, 0, -longLength); group.add(endMesh);
+
+            const bodyGeo = new THREE.PlaneGeometry(bodyWidth, longLength);
+            const bodyMat = new THREE.MeshStandardMaterial({
+                color: 0xff8c00, emissive: 0xff4500, emissiveIntensity: 0.4, transparent: true, opacity: 0.6, side: THREE.DoubleSide
+            });
+            const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+            bodyMesh.rotation.x = -Math.PI / 2; bodyMesh.position.set(0, noteHeight / 4, -longLength / 2); group.add(bodyMesh);
+
+            const targetX = -TOTAL_WIDTH / 2 + (laneStart * LANE_WIDTH) + (LANE_WIDTH * laneWidthSize / 2);
+            group.position.set(targetX, 0, -LANE_LENGTH); scene.add(group);
+
+            activeNotes.push({
+                mesh: group, type: type, laneStart: laneStart, laneEnd: laneStart + laneWidthSize,
+                length: longLength, targetTime: targetTime, isHolding: false, isMissed: false,
+                materials: [startMesh.material, endMesh.material, bodyMat]
+            });
+        } else {
+            const noteGeo = createNoteGeometry(noteWidth, noteLength, noteHeight, radius);
+            const noteMesh = new THREE.Mesh(noteGeo, noteMat);
+            noteMesh.rotation.x = -Math.PI / 2;
+            const targetX = -TOTAL_WIDTH / 2 + (laneStart * LANE_WIDTH) + (LANE_WIDTH * laneWidthSize / 2);
+            noteMesh.position.set(targetX, noteHeight / 2, -LANE_LENGTH); 
+            scene.add(noteMesh);
+
+            activeNotes.push({
+                mesh: noteMesh, type: type, laneStart: laneStart, laneEnd: laneStart + laneWidthSize, length: noteLength, targetTime: targetTime
+            });
+        }
+    }
+
+    function playMusic(index, offsetSeconds = 0) {
+        const buffer = audioBufferCache[index];
+        if (!buffer) return;
+        audioSource = audioCtx.createBufferSource();
+        audioSource.buffer = buffer;
+        audioSource.connect(audioCtx.destination);
+        audioSource.start(0, offsetSeconds);
+        songPlaybackStartTime = audioCtx.currentTime - offsetSeconds;
+    }
+
+    function stopMusic() {
+        if (audioSource) { try { audioSource.stop(); } catch(e) {} audioSource = null; }
+    }
+
+    let currentSelectedSongIndex = 0;
+
+    window.selectSong = function(index) {
+        if (audioCtx.state === 'suspended') { audioCtx.resume(); }
+        const song = SONG_LIST[index];
+        if (!song) return;
+
+        // 💡 音楽データがまだデコードされていなければエラーを出す
+        if (!audioBufferCache[index]) {
+            alert("音楽データがまだ読み込まれていないか、エラーが発生しています。music-data.js の中身を確認してください。");
+            return;
+        }
+
+        currentSelectedSongIndex = index;
+        NOTE_SPEED = song.speed;
+        TIME_TO_TARGET = (LANE_LENGTH + JUDGE_LINE_Z) / (NOTE_SPEED * 60);
+
+        document.getElementById('music-select-screen').style.display = 'none';
+        container.style.display = 'block';
+        songTitleDisplay.textContent = song.title;
+
+        score = 0; scoreVal.textContent = "00000000";
+        currentSongNotes = JSON.parse(JSON.stringify(song.notes));
+        totalPausedTime = 0; pausedAt = 0;
+        
+        adjustCameraAndLayout();
+        
+        isPlaying = true; isPaused = false; isCountingDown = true;
+
+        countdownDisplay.textContent = "READY...."; countdownDisplay.style.color = "#00ffcc"; countdownDisplay.style.display = 'block';
+
+        setTimeout(() => {
+            if (!isPlaying || isPaused) return;
+            countdownDisplay.textContent = "GO!"; countdownDisplay.style.color = "#ff0055";
+
+            setTimeout(() => {
+                if (!isPlaying || isPaused) return;
+                countdownDisplay.style.display = 'none';
+                
+                playMusic(currentSelectedSongIndex, 0);
+                gameStartTime = performance.now();
+                isCountingDown = false;
+            }, 2000);
+        }, 1000);
+    }
+
+    function pauseGame() {
+        if (!isPlaying || isPaused || isCountingDown) return;
+        isPaused = true; pauseStartTime = performance.now();
+        pausedAt = audioCtx.currentTime - songPlaybackStartTime;
+        stopMusic();
+        pauseOverlay.style.display = 'flex';
+    }
+
+    window.resumeGame = function() {
+        pauseOverlay.style.display = 'none'; isCountingDown = true;
+        let count = 5;
+        countdownDisplay.textContent = count; countdownDisplay.style.color = "#00ffcc"; countdownDisplay.style.display = 'block';
+
+        const timer = setInterval(() => {
+            count--;
+            if (count > 0) { countdownDisplay.textContent = count; } 
+            else {
+                clearInterval(timer); countdownDisplay.style.display = 'none';
+                const pausedDuration = performance.now() - pauseStartTime;
+                totalPausedTime += pausedDuration;
+                activeNotes.forEach(note => { note.targetTime += pausedDuration; });
+
+                playMusic(currentSelectedSongIndex, pausedAt);
+                isPaused = false; isCountingDown = false;
+            }
+        }, 1000);
+    }
+
+    window.backToMenu = function() {
+        stopMusic();
+        activeNotes.forEach(note => scene.remove(note.mesh)); activeNotes = [];
+        pauseOverlay.style.display = 'none'; container.style.display = 'none';
+        document.getElementById('music-select-screen').style.display = 'flex';
+        isPlaying = false; isPaused = false; isCountingDown = false;
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' || e.key === 'Esc') {
+            if (isPlaying && !isCountingDown) { if (isPaused) resumeGame(); else pauseGame(); }
+        }
+    });
+
+    function playTapSound() {
+        if (!audioCtx || isPaused) return;
+        const osc = audioCtx.createOscillator(); const gainNode = audioCtx.createGain();
+        osc.connect(gainNode); gainNode.connect(audioCtx.destination);
+        osc.type = 'triangle'; osc.frequency.setValueAtTime(800, audioCtx.currentTime); 
+        osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.05); 
+        gainNode.gain.setValueAtTime(0.15, audioCtx.currentTime); gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+        osc.start(audioCtx.currentTime); osc.stop(audioCtx.currentTime + 0.05);
+    }
+
+    function getLaneFromX(clientX) { return Math.floor((clientX / window.innerWidth) * LANE_COUNT); }
+
+    function handleInputStart(id, clientX, clientY) {
+        if (!isPlaying || isPaused || isCountingDown || clientY < window.innerHeight * 0.4) return;
+        const clickedLane = getLaneFromX(clientX);
+        activeTouches[id] = { startLane: clickedLane, currentLane: clickedLane, noteRef: null };
+        const now = performance.now(); let closestNoteIndex = -1; let minTimeDiff = Infinity;
+
+        for (let i = 0; i < activeNotes.length; i++) {
+            const note = activeNotes[i];
+            if (clickedLane >= (note.laneStart - 1) && clickedLane < (note.laneEnd + 1)) {
+                if (note.isMissed) continue;
+                const timeDiff = Math.abs(now - note.targetTime);
+                if (timeDiff < minTimeDiff) { minTimeDiff = timeDiff; closestNoteIndex = i; }
+            }
+        }
+
+        if (closestNoteIndex !== -1 && minTimeDiff < 150) {
+            const hitNote = activeNotes[closestNoteIndex];
+            if (hitNote.type === 'Flick') return; 
+
+            let resultText = "Miss"; let textColor = "#888888";
+            if (minTimeDiff <= 5) { resultText = "SUPER Critical"; textColor = "#00ffff"; score += hitNote.type === 'Ex' ? 3000 : 2000; }
+            else if (minTimeDiff <= 10) { resultText = "Critical"; textColor = "#ffdd00"; score += hitNote.type === 'Ex' ? 2000 : 1000; }
+            else if (minTimeDiff <= 15) { resultText = "SAFE"; textColor = "#00ff88"; score += 100; }
+            else if (minTimeDiff <= 30) { resultText = "Attack"; textColor = "#ff8800"; score += 50; }
+            else { resultText = "Miss"; textColor = "#ff0055"; }
+
+            if (resultText !== "Miss") { playTapSound(); }
+            showJudgeEffect(resultText, textColor); scoreVal.textContent = String(score).padStart(8, '0');
+
+            if (hitNote.type === 'Long') {
+                if (resultText !== "Miss") { hitNote.isHolding = true; activeTouches[id].noteRef = hitNote; } 
+                else { hitNote.isMissed = true; hitNote.materials.forEach(mat => mat.opacity = 0.2); }
+            } else {
+                scene.remove(hitNote.mesh); activeNotes.splice(closestNoteIndex, 1);
+            }
+        }
+    }
+
+    function handleInputMove(id, clientX, clientY) {
+        if (!isPlaying || isPaused || isCountingDown || !activeTouches[id]) return;
+        const currentLane = getLaneFromX(clientX); const touchData = activeTouches[id];
+        if (touchData.noteRef) {
+            const note = touchData.noteRef;
+            if (currentLane < note.laneStart || currentLane >= note.laneEnd) {
+                note.isHolding = false; note.isMissed = true; note.materials.forEach(mat => mat.opacity = 0.2); touchData.noteRef = null;
+            }
+        }
+        if (currentLane !== touchData.startLane) {
+            const now = performance.now(); let closestFlickIndex = -1; let minTimeDiff = Infinity;
+            for (let i = 0; i < activeNotes.length; i++) {
+                const note = activeNotes[i];
+                if (note.type === 'Flick' && touchData.startLane >= note.laneStart && touchData.startLane < note.laneEnd) {
+                    const timeDiff = Math.abs(now - note.targetTime);
+                    if (timeDiff < minTimeDiff) { minTimeDiff = timeDiff; closestFlickIndex = i; }
+                }
+            }
+            if (closestFlickIndex !== -1 && minTimeDiff < 150) {
+                let resultText = "Miss"; let textColor = "#888888";
+                if (minTimeDiff <= 30) { resultText = "SUPER Critical"; textColor = "#00ffff"; score += 2000; playTapSound(); }
+                else { resultText = "Miss"; textColor = "#ff0055"; }
+                showJudgeEffect(resultText, textColor); scoreVal.textContent = String(score).padStart(8, '0');
+                scene.remove(activeNotes[closestFlickIndex].mesh); activeNotes.splice(closestFlickIndex, 1);
+                touchData.startLane = currentLane;
+            }
+        }
+        touchData.currentLane = currentLane;
+    }
+
+    function handleInputEnd(id) { 
+        if (!isPlaying || isPaused || isCountingDown) return;
+        if (activeTouches[id] && activeTouches[id].noteRef) {
+            const note = activeTouches[id].noteRef; note.isHolding = false; const now = performance.now();
+            const totalNoteDuration = (note.length / NOTE_SPEED);
+            if (now < note.targetTime + totalNoteDuration) { note.isMissed = true; note.materials.forEach(mat => mat.opacity = 0.2); }
+        }
+        delete activeTouches[id]; 
+    }
+
+    window.addEventListener('mousedown', (e) => handleInputStart('mouse', e.clientX, e.clientY));
+    window.addEventListener('mousemove', (e) => { if(e.buttons > 0) handleInputMove('mouse', e.clientX, e.clientY); });
+    window.addEventListener('mouseup', () => handleInputEnd('mouse'));
+    window.addEventListener('touchstart', (e) => { for(let i=0; i<e.changedTouches.length; i++) { const t = e.changedTouches[i]; handleInputStart(t.identifier, t.clientX, t.clientY); } });
+    window.addEventListener('touchmove', (e) => { for(let i=0; i<e.changedTouches.length; i++) { const t = e.changedTouches[i]; handleInputMove(t.identifier, t.clientX, t.clientY); } });
+    window.addEventListener('touchend', (e) => { for(let i=0; i<e.changedTouches.length; i++) { handleInputEnd(e.changedTouches[i].identifier); } });
+
+    function showJudgeEffect(text, color) {
+        judgeDisplay.textContent = text; judgeDisplay.style.color = color;
+        judgeDisplay.style.textShadow = `0 0 12px ${color}`; judgeDisplay.style.opacity = '1';
+        clearTimeout(judgeDisplay.timeoutId); judgeDisplay.timeoutId = setTimeout(() => { judgeDisplay.style.opacity = '0'; }, 400);
+    }
+
+    adjustCameraAndLayout();
+
+    function animate() {
+        requestAnimationFrame(animate);
+        const now = performance.now();
+
+        if (isPlaying && !isPaused && !isCountingDown) {
+            const elapsedTime = now - gameStartTime - totalPausedTime; 
+
+            for (let i = currentSongNotes.length - 1; i >= 0; i--) {
+                const noteData = currentSongNotes[i];
+                const spawnTime = noteData.delay - (TIME_TO_TARGET * 1000);
+
+                if (elapsedTime >= spawnTime) {
+                    const exactTargetTime = gameStartTime + noteData.delay + totalPausedTime;
+                    createNote(
+                        noteData.type, noteData.lane, noteData.width, noteData.length || 5.0, noteData.bodyWidth || null, exactTargetTime
+                    );
+                    currentSongNotes.splice(i, 1);
+                }
+            }
+
+            for (let i = activeNotes.length - 1; i >= 0; i--) {
+                const note = activeNotes[i];
+                note.mesh.position.z += NOTE_SPEED;
+
+                if (note.type === 'Long') {
+                    if (!note.isHolding && !note.isMissed && now - note.targetTime > 30) {
+                        note.isMissed = true; note.materials.forEach(mat => mat.opacity = 0.2); showJudgeEffect("Miss", "#ff0055");
+                    }
+                    const noteTailZ = note.mesh.position.z - note.length;
+                    if (noteTailZ > 1.5) { scene.remove(note.mesh); activeNotes.splice(i, 1); }
+                } else {
+                    if (now - note.targetTime > 30) { showJudgeEffect("Miss", "#ff0055"); scene.remove(note.mesh); activeNotes.splice(i, 1); }
+                }
+            }
+        }
+        renderer.render(scene, camera);
+    }
+    animate();
+    window.addEventListener('resize', adjustCameraAndLayout);
+</script>
+</body>
+</html>
